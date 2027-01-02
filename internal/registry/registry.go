@@ -15,11 +15,13 @@ type Node struct {
 	MemFree  int64     `json:"mem_free"`
 	LastSeen time.Time `json:"last_seen"`
 	Alive    bool      `json:"alive"`
+	RegOrder int       `json:"reg_order"`
 }
 
 type Registry struct {
-	mu    sync.RWMutex
-	nodes map[string]Node
+	mu      sync.RWMutex
+	nodes   map[string]Node
+	nextOrd int
 }
 
 // New creates an empty thread-safe Registry.
@@ -29,10 +31,18 @@ func New() *Registry {
 	}
 }
 
-// Upsert inserts a new node or replaces an existing node with the same ID.
+// Upsert inserts a new node (assigning the next RegOrder) or replaces an
+// existing node with the same ID while preserving its original RegOrder.
 func (r *Registry) Upsert(n Node) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+
+	if existing, ok := r.nodes[n.ID]; ok {
+		n.RegOrder = existing.RegOrder
+	} else {
+		n.RegOrder = r.nextOrd
+		r.nextOrd++
+	}
 	n.Alive = true
 	r.nodes[n.ID] = n
 }
@@ -59,7 +69,8 @@ func (r *Registry) UpdateHeartbeat(id string, cpuFree *float64, memFree *int64, 
 	return true
 }
 
-// List returns a snapshot slice of all nodes without exposing the internal map.
+// List returns a snapshot slice of all nodes ordered by registration order
+// without exposing the internal map.
 func (r *Registry) List() []Node {
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -69,7 +80,7 @@ func (r *Registry) List() []Node {
 		out = append(out, n)
 	}
 	sort.Slice(out, func(i, j int) bool {
-		return out[i].ID < out[j].ID
+		return out[i].RegOrder < out[j].RegOrder
 	})
 	return out
 }

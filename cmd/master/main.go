@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"orion-project/internal/api"
+	"orion-project/internal/jobs"
 	"orion-project/internal/registry"
 )
 
@@ -15,6 +16,7 @@ func main() {
 	flag.Parse()
 
 	reg := registry.New()
+	jobStore := jobs.New()
 
 	go func() {
 		ticker := time.NewTicker(1 * time.Second)
@@ -26,7 +28,7 @@ func main() {
 		}
 	}()
 
-	apiSrv := api.New(reg)
+	apiSrv := api.New(reg, jobStore)
 
 	srv := &http.Server{
 		Addr:              *addr,
